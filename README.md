@@ -1,4 +1,4 @@
-# Crypto Tracker — Real-Time Cryptocurrency Monitoring System
+# Crypto Tracker: Real-Time Cryptocurrency Monitoring System
 
 A web-based cryptocurrency monitoring system built with **Python, Flask, and ESP32**. It combines a live web dashboard with an IoT-based OLED display and buzzer alerts to monitor cryptocurrency prices and track custom price targets.
 
