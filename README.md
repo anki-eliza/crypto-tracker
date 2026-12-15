@@ -362,6 +362,3 @@ Cryptocurrency prices are subject to market fluctuations, and data availability 
 ## Author
 
 **Ankita Mandal**
----
-
-*Built with Python, Flask, ESP32, and a passion for combining software development with embedded systems.*
