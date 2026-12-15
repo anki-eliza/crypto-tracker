@@ -1,0 +1,26 @@
+{
+  "bitcoin": {
+    "targetPrice": 0,
+    "condition": "above",
+    "enabled": false,
+    "triggered": false,
+    "triggeredAt": null,
+    "updatedAt": null
+  },
+  "ethereum": {
+    "targetPrice": 0,
+    "condition": "above",
+    "enabled": false,
+    "triggered": false,
+    "triggeredAt": null,
+    "updatedAt": null
+  },
+  "solana": {
+    "targetPrice": 0,
+    "condition": "above",
+    "enabled": false,
+    "triggered": false,
+    "triggeredAt": null,
+    "updatedAt": null
+  }
+}

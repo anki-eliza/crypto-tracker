@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Anki's Crypto Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <a href="/" class="brand-title">Anki's Crypto Tracker</a>
+      </div>
+
+      <button type="button" id="nav-toggle-btn" class="nav-toggle-btn" aria-expanded="false" aria-controls="topbar-telemetry">
+        Status
+      </button>
+
+      <div id="topbar-telemetry" class="topbar-telemetry">
+        <div class="telemetry-item">
+          <span class="telemetry-label">ESP32</span>
+          <span id="nav-esp32-status" class="status-text status-disconnected">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span class="status-label">Disconnected</span>
+          </span>
+        </div>
+
+        <span class="telemetry-sep" aria-hidden="true">/</span>
+
+        <div class="telemetry-item">
+          <span class="telemetry-label">Flask Server</span>
+          <span id="nav-server-status" class="status-text status-connected">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span class="status-label">Connected</span>
+          </span>
+        </div>
+
+        <span class="telemetry-sep" aria-hidden="true">/</span>
+
+        <div class="telemetry-item">
+          <span class="telemetry-label">Last Update</span>
+          <span id="nav-last-updated" class="mono-val">{{ updated }}</span>
+        </div>
+
+        <span class="telemetry-sep" aria-hidden="true">/</span>
+
+        <div class="telemetry-item">
+          <span id="nav-live-indicator" class="status-text status-live">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span class="status-label">Live Monitoring</span>
+          </span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="dashboard-shell">
+    <section id="alert-banner" class="alert-banner hidden" role="alert" aria-live="polite">
+      <div class="alert-banner-content">
+        <strong class="alert-banner-title">Target Price Reached</strong>
+        <p id="alert-banner-message" class="alert-banner-message"></p>
+      </div>
+      <button type="button" id="alert-banner-dismiss" class="btn btn-secondary">Dismiss</button>
+    </section>
+
+    <section id="error-banner" class="error-banner {{ '' if price_error and not prices_available else 'hidden' }}" role="status">
+      <span id="error-banner-text">{{ price_error or '' }}</span>
+    </section>
+
+    <section aria-labelledby="overview-heading" class="section-block">
+      <div class="section-header">
+        <div>
+          <h1 id="overview-heading" class="section-title">Market Overview</h1>
+          <p class="section-subtitle">Live USD valuations, 24h movement, and configured target distance</p>
+        </div>
+        <button type="button" id="refresh-prices-btn" class="btn btn-outline">Refresh Prices</button>
+      </div>
+
+      <div class="overview-grid">
+        <article class="panel-card coin-card" data-coin="bitcoin">
+          <div class="coin-card-head">
+            <div class="coin-identity">
+              <div class="coin-icon coin-icon-btc" aria-hidden="true">
+                <svg viewBox="0 0 32 32" width="22" height="22" fill="none">
+                  <path d="M18.6 15.6c1.8-.4 2.9-1.5 2.7-3.4-.3-2.3-2.1-3-4.6-3.2V6h-1.9v2.9h-1.5V6h-1.9v2.9H8v2h1.4c.8 0 1 .4 1 .9v9.4c0 .5-.2.9-1 .9H8v2.1h3.4V27h1.9v-2.8h1.5V27h1.9v-2.8c3.1-.2 5.2-1.1 5.5-4.1.2-2.4-.9-3.9-3.6-4.5Zm-5.3-4.7h2.4c1.6 0 2.7.5 2.7 1.9 0 1.4-1.1 2-2.7 2h-2.4v-3.9Zm2.9 11.2h-2.9v-4.4h2.9c1.9 0 3.1.6 3.1 2.2 0 1.6-1.2 2.2-3.1 2.2Z" fill="currentColor"/>
+                </svg>
+              </div>
+              <div>
+                <h2 class="coin-name">Bitcoin</h2>
+                <span class="coin-symbol">BTC / USD</span>
+              </div>
+            </div>
+            <span id="btc-change" class="change-readout {{ 'change-neutral' if btc_change is none else ('change-up' if btc_change >= 0 else 'change-down') }}">
+              {{ 'Unavailable' if btc_change is none else (('▲ ' if btc_change >= 0 else '▼ ') ~ ('%.2f'|format(btc_change|abs)) ~ '%') }}
+            </span>
+          </div>
+          <div class="coin-price-row">
+            <span id="btc-price" class="coin-price mono-val">
+              {{ '$' ~ '{:,.2f}'.format(btc) if btc is not none else 'Unavailable' }}
+            </span>
+          </div>
+          <dl class="coin-metrics">
+            <div class="metric-row"><dt>Target Price</dt><dd id="btc-card-target" class="mono-val">—</dd></div>
+            <div class="metric-row"><dt>Distance from Target</dt><dd id="btc-card-distance" class="mono-val">—</dd></div>
+            <div class="metric-row"><dt>Alert Status</dt><dd id="btc-card-alert-status">Disabled</dd></div>
+            <div class="metric-row"><dt>Last Updated</dt><dd id="btc-card-updated" class="mono-val">{{ updated }}</dd></div>
+          </dl>
+        </article>
+
+        <article class="panel-card coin-card" data-coin="ethereum">
+          <div class="coin-card-head">
+            <div class="coin-identity">
+              <div class="coin-icon coin-icon-eth" aria-hidden="true">
+                <svg viewBox="0 0 32 32" width="22" height="22" fill="none">
+                  <path d="M16 4 8.5 16.3 16 20.7l7.5-4.4L16 4Zm0 18.2-7.5-4.4L16 28l7.5-10.2L16 22.2Z" fill="currentColor"/>
+                </svg>
+              </div>
+              <div>
+                <h2 class="coin-name">Ethereum</h2>
+                <span class="coin-symbol">ETH / USD</span>
+              </div>
+            </div>
+            <span id="eth-change" class="change-readout {{ 'change-neutral' if eth_change is none else ('change-up' if eth_change >= 0 else 'change-down') }}">
+              {{ 'Unavailable' if eth_change is none else (('▲ ' if eth_change >= 0 else '▼ ') ~ ('%.2f'|format(eth_change|abs)) ~ '%') }}
+            </span>
+          </div>
+          <div class="coin-price-row">
+            <span id="eth-price" class="coin-price mono-val">
+              {{ '$' ~ '{:,.2f}'.format(eth) if eth is not none else 'Unavailable' }}
+            </span>
+          </div>
+          <dl class="coin-metrics">
+            <div class="metric-row"><dt>Target Price</dt><dd id="eth-card-target" class="mono-val">—</dd></div>
+            <div class="metric-row"><dt>Distance from Target</dt><dd id="eth-card-distance" class="mono-val">—</dd></div>
+            <div class="metric-row"><dt>Alert Status</dt><dd id="eth-card-alert-status">Disabled</dd></div>
+            <div class="metric-row"><dt>Last Updated</dt><dd id="eth-card-updated" class="mono-val">{{ updated }}</dd></div>
+          </dl>
+        </article>
+
+        <article class="panel-card coin-card" data-coin="solana">
+          <div class="coin-card-head">
+            <div class="coin-identity">
+              <div class="coin-icon coin-icon-sol" aria-hidden="true">
+                <svg viewBox="0 0 32 32" width="22" height="22" fill="none">
+                  <path d="M8.5 21.5h13.2l2.3-2.5H10.8l-2.3 2.5Zm0-8.5h13.2L24 10.5H10.8L8.5 13Zm15.5 4.2H10.8l-2.3 2.5h13.2l2.3-2.5Z" fill="currentColor"/>
+                </svg>
+              </div>
+              <div>
+                <h2 class="coin-name">Solana</h2>
+                <span class="coin-symbol">SOL / USD</span>
+              </div>
+            </div>
+            <span id="sol-change" class="change-readout {{ 'change-neutral' if sol_change is none else ('change-up' if sol_change >= 0 else 'change-down') }}">
+              {{ 'Unavailable' if sol_change is none else (('▲ ' if sol_change >= 0 else '▼ ') ~ ('%.2f'|format(sol_change|abs)) ~ '%') }}
+            </span>
+          </div>
+          <div class="coin-price-row">
+            <span id="sol-price" class="coin-price mono-val">
+              {{ '$' ~ '{:,.2f}'.format(sol) if sol is not none else 'Unavailable' }}
+            </span>
+          </div>
+          <dl class="coin-metrics">
+            <div class="metric-row"><dt>Target Price</dt><dd id="sol-card-target" class="mono-val">—</dd></div>
+            <div class="metric-row"><dt>Distance from Target</dt><dd id="sol-card-distance" class="mono-val">—</dd></div>
+            <div class="metric-row"><dt>Alert Status</dt><dd id="sol-card-alert-status">Disabled</dd></div>
+            <div class="metric-row"><dt>Last Updated</dt><dd id="sol-card-updated" class="mono-val">{{ updated }}</dd></div>
+          </dl>
+        </article>
+      </div>
+    </section>
+
+    <section aria-labelledby="charts-heading" class="section-block">
+      <div class="section-header">
+        <div>
+          <h2 id="charts-heading" class="section-title">Historical Price Telemetry</h2>
+          <p id="history-meta" class="section-subtitle">Timestamped snapshots recorded from live CoinGecko API responses</p>
+        </div>
+        <div class="chart-toolbar">
+          <div class="segmented-group" role="group" aria-label="Time range">
+            <button type="button" class="range-btn" data-range="1H">1H</button>
+            <button type="button" class="range-btn" data-range="6H">6H</button>
+            <button type="button" class="range-btn active" data-range="24H">24H</button>
+            <button type="button" class="range-btn" data-range="7D">7D</button>
+            <button type="button" class="range-btn" data-range="30D">30D</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-card chart-card comparison-chart-card">
+        <div class="chart-card-header">
+          <div>
+            <h3 class="chart-title">Combined Asset Comparison (% Change from Period Start)</h3>
+            <p class="chart-caption">Select assets to compare relative price trajectory</p>
+          </div>
+          <div class="asset-toggles" role="group" aria-label="Assets to compare">
+            <label class="asset-toggle"><input type="checkbox" class="compare-toggle" value="bitcoin" checked><span>Bitcoin (BTC)</span></label>
+            <label class="asset-toggle"><input type="checkbox" class="compare-toggle" value="ethereum" checked><span>Ethereum (ETH)</span></label>
+            <label class="asset-toggle"><input type="checkbox" class="compare-toggle" value="solana" checked><span>Solana (SOL)</span></label>
+          </div>
+        </div>
+        <div id="chart-combined-empty" class="chart-empty hidden">
+          <p class="chart-empty-title">Insufficient Historical Data</p>
+          <p class="chart-empty-desc"></p>
+        </div>
+        <div id="chart-combined" class="plotly-container plotly-combined"></div>
+      </div>
+
+      <div class="individual-charts-grid">
+        <div class="panel-card chart-card">
+          <div class="chart-card-header"><h3 class="chart-title">Bitcoin (BTC)</h3><span class="chart-caption">USD</span></div>
+          <div id="chart-btc-empty" class="chart-empty hidden"><p class="chart-empty-title">Insufficient Historical Data</p><p class="chart-empty-desc"></p></div>
+          <div id="chart-btc" class="plotly-container"></div>
+        </div>
+        <div class="panel-card chart-card">
+          <div class="chart-card-header"><h3 class="chart-title">Ethereum (ETH)</h3><span class="chart-caption">USD</span></div>
+          <div id="chart-eth-empty" class="chart-empty hidden"><p class="chart-empty-title">Insufficient Historical Data</p><p class="chart-empty-desc"></p></div>
+          <div id="chart-eth" class="plotly-container"></div>
+        </div>
+        <div class="panel-card chart-card">
+          <div class="chart-card-header"><h3 class="chart-title">Solana (SOL)</h3><span class="chart-caption">USD</span></div>
+          <div id="chart-sol-empty" class="chart-empty hidden"><p class="chart-empty-title">Insufficient Historical Data</p><p class="chart-empty-desc"></p></div>
+          <div id="chart-sol" class="plotly-container"></div>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="hardware-heading" class="section-block">
+      <div class="section-header">
+        <div>
+          <h2 id="hardware-heading" class="section-title">ESP32-S3 Hardware &amp; OLED Control</h2>
+          <p class="section-subtitle">Direct display override controls and live device communication state</p>
+        </div>
+      </div>
+
+      <div class="two-col-grid">
+        <article class="panel-card control-panel">
+          <div class="panel-head">
+            <h3 class="panel-title">OLED Display Control</h3>
+            <span id="oled-mode-readout" class="mode-readout">Automatic Mode</span>
+          </div>
+          <div class="oled-state-summary">
+            <div class="state-row"><span class="state-label">Active Display Mode</span><span id="oled-active-mode" class="mono-val">Automatic</span></div>
+            <div class="state-row"><span class="state-label">Selected Cryptocurrency</span><span id="oled-selected-coin" class="mono-val">Auto-Rotating (BTC / ETH / SOL)</span></div>
+          </div>
+          <div class="oled-actions">
+            <button type="button" class="btn btn-coin-ctrl" data-oled-coin="bitcoin" id="btn-oled-btc">Show Bitcoin</button>
+            <button type="button" class="btn btn-coin-ctrl" data-oled-coin="ethereum" id="btn-oled-eth">Show Ethereum</button>
+            <button type="button" class="btn btn-coin-ctrl" data-oled-coin="solana" id="btn-oled-sol">Show Solana</button>
+            <button type="button" class="btn btn-auto-ctrl" id="btn-oled-auto">Enable Auto Rotation</button>
+          </div>
+          <div id="oled-feedback" class="feedback-line" aria-live="polite">
+            <span id="oled-spinner" class="spinner hidden" aria-hidden="true"></span>
+            <span id="oled-feedback-text"></span>
+          </div>
+        </article>
+
+        <article class="panel-card hardware-panel">
+          <div class="panel-head">
+            <h3 class="panel-title">Hardware Monitoring</h3>
+            <span id="hw-esp-badge" class="status-text status-disconnected">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span class="status-label">Disconnected</span>
+            </span>
+          </div>
+          <dl class="hardware-metrics">
+            <div class="metric-row"><dt>ESP32 Connection Status</dt><dd id="hw-esp-status">Disconnected</dd></div>
+            <div class="metric-row"><dt>Last Communication</dt><dd id="hw-last-comm" class="mono-val">Never</dd></div>
+            <div class="metric-row"><dt>Current Display Mode</dt><dd id="hw-display-mode">Automatic</dd></div>
+            <div class="metric-row"><dt>Currently Displayed Coin</dt><dd id="hw-displayed-coin" class="mono-val">Unavailable (ESP32 offline)</dd></div>
+            <div class="metric-row"><dt>Last Successful Price Fetch</dt><dd id="hw-last-price-fetch" class="mono-val">{{ updated }}</dd></div>
+            <div class="metric-row"><dt>Buzzer Alert Status</dt><dd id="hw-buzzer-status">Unavailable (ESP32 offline)</dd></div>
+          </dl>
+        </article>
+      </div>
+    </section>
+
+    <section aria-labelledby="targets-heading" class="section-block">
+      <div class="section-header">
+        <div>
+          <h2 id="targets-heading" class="section-title">Target Price Alert Manager</h2>
+          <p class="section-subtitle">Persistent thresholds synced to the ESP32-S3 for hardware passive buzzer alerts</p>
+        </div>
+      </div>
+
+      <div class="targets-grid">
+        {% for item in [{'id': 'bitcoin', 'name': 'Bitcoin', 'symbol': 'BTC'}, {'id': 'ethereum', 'name': 'Ethereum', 'symbol': 'ETH'}, {'id': 'solana', 'name': 'Solana', 'symbol': 'SOL'}] %}
+          <article class="panel-card target-card" data-target-coin="{{ item.id }}">
+            <div class="panel-head">
+              <div><h3 class="panel-title">{{ item.name }} ({{ item.symbol }})</h3></div>
+              <span id="target-status-{{ item.id }}" class="target-status-text">Disabled</span>
+            </div>
+            <form class="target-form" data-coin="{{ item.id }}" novalidate>
+              <div class="form-field">
+                <label for="target-input-{{ item.id }}">Target Price (USD)</label>
+                <input id="target-input-{{ item.id }}" type="number" step="any" min="0" placeholder="e.g. 100000" class="input-control mono-val">
+              </div>
+              <div class="form-field">
+                <label for="target-cond-{{ item.id }}">Trigger Condition</label>
+                <select id="target-cond-{{ item.id }}" class="input-control">
+                  <option value="above">Above or equal (≥)</option>
+                  <option value="below">Below or equal (≤)</option>
+                </select>
+              </div>
+              <div class="target-actions">
+                <button type="submit" class="btn btn-primary">Save Target</button>
+                <button type="button" id="target-toggle-{{ item.id }}" class="btn btn-outline target-toggle-btn" data-coin="{{ item.id }}">Enable Alert</button>
+                <button type="button" id="target-reset-{{ item.id }}" class="btn btn-secondary target-reset-btn hidden" data-coin="{{ item.id }}">Reset Alert</button>
+              </div>
+              <p id="target-feedback-{{ item.id }}" class="target-feedback" aria-live="polite"></p>
+            </form>
+          </article>
+        {% endfor %}
+      </div>
+    </section>
+  </main>
+
+  <script>
+    window.__INITIAL_STATE__ = {{ {
+      'targets': initial_targets,
+      'display': initial_display,
+      'updated': updated,
+      'pricesAvailable': prices_available
+    } | tojson }};
+  </script>
+  <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>
